@@ -1,0 +1,22 @@
+# Raw audio & full private transcripts
+*.m4a
+*.mp3
+*.wav
+raw_audio/
+*.parquet
+*_雅婷.txt
+*_corrected.txt
+
+# Secrets & credentials
+.env
+*api_key*
+*service_account*
+*.pem
+*piano-rag-poc-*.json
+
+# Python / OS / IDE
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,3 @@
+model,wins,avg_chars,faithfulness,terminology,detail_preservation,structure_and_timestamps,overall_avg
+flash,3,2897.7,4.4,4.8,3.8,4.4,4.35
+argon,7,5083.5,4.4,4.9,4.9,4.8,4.75

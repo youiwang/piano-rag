@@ -1,0 +1,92 @@
+[
+ {
+  "stem": "20260701_鋼琴78_雅婷",
+  "status": "ok",
+  "latency_s": 94.1,
+  "in_chars": 12656,
+  "out_chars": 5897,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260720_鋼琴79_雅婷",
+  "status": "ok",
+  "latency_s": 58.7,
+  "in_chars": 10357,
+  "out_chars": 3372,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260729_鋼琴80_雅婷",
+  "status": "ok",
+  "latency_s": 80.4,
+  "in_chars": 13095,
+  "out_chars": 5292,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260810_鋼琴81_雅婷",
+  "status": "ok",
+  "latency_s": 85.7,
+  "in_chars": 14472,
+  "out_chars": 5518,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260824_鋼琴82_雅婷",
+  "status": "ok",
+  "latency_s": 69.4,
+  "in_chars": 17117,
+  "out_chars": 5108,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260915_鋼琴83_雅婷",
+  "status": "ok",
+  "latency_s": 83.5,
+  "in_chars": 13206,
+  "out_chars": 4486,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20260915_鋼琴84_雅婷",
+  "status": "ok",
+  "latency_s": 103.3,
+  "in_chars": 14990,
+  "out_chars": 5706,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20261007_鋼琴85_雅婷",
+  "status": "ok",
+  "latency_s": 100.5,
+  "in_chars": 16123,
+  "out_chars": 4241,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20261025_鋼琴86_雅婷",
+  "status": "ok",
+  "latency_s": 60.1,
+  "in_chars": 14290,
+  "out_chars": 4103,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ },
+ {
+  "stem": "20261108_鋼琴87_雅婷",
+  "status": "ok",
+  "latency_s": 116.5,
+  "in_chars": 23332,
+  "out_chars": 7112,
+  "route": "vertex",
+  "model": "gemini-4-argon"
+ }
+]
