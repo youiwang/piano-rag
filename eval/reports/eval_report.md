@@ -1,8 +1,8 @@
-# Piano RAG 2×2 檢索與生成評測報告
+# Piano RAG 2×2 Retrieval and Generation Evaluation Report
 
-- 生成模型：`databricks-llama-4-maverick`
-- 裁判模型：`databricks-gpt-oss-120b`
-- 題庫大小：16 題
+- Generation model: `databricks-llama-4-maverick`
+- Judge model: `databricks-gpt-oss-120b`
+- Test-set size: 16 questions
 
 | run_name | recall_at_5_chunk | recall_at_5_lesson | citation_accuracy | format_compliance | abstention_accuracy | groundedness | correctness | relevance | p50_latency_s | p95_latency_s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

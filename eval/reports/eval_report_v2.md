@@ -1,4 +1,4 @@
-# Piano RAG V2 評測報告（盲測裁判＋全庫驗證考卷＋成本對照）
+# Piano RAG V2 Evaluation Report (Blind Judge, Full-Corpus-Verified Test Set, and Cost Comparison)
 
 | run_name | gen_model | recall_at_5_chunk | recall_at_5_lesson | citation_accuracy | format_compliance | abstention_accuracy | groundedness | correctness | relevance | p50_latency_s | p95_latency_s |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
