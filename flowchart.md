@@ -54,12 +54,12 @@ flowchart TD
     end
 
     subgraph AUDIT["4. V1 Anomaly Audit"]
-        ML1 --> A[/"B4 abstention_accuracy = 0.00"/]
-        A --> A1["Inspect row-level JSONL"]
-        A1 --> A2["Golden Dataset False Unanswerable"]
-        A1 --> A3["Accurate retrieval misclassified as abstention failure"]
-        A1 --> A4["Citation accuracy coupled to abstention"]
-        A1 --> A5["Judge Label Anchoring Bias"]
+        ML1 --> AU0[/"B4 abstention_accuracy = 0.00"/]
+        AU0 --> AU1["Inspect row-level JSONL"]
+        AU1 --> AU2["Golden Dataset False Unanswerable"]
+        AU1 --> AU3["Accurate retrieval misclassified as abstention failure"]
+        AU1 --> AU4["Citation accuracy coupled to abstention"]
+        AU1 --> AU5["Judge Label Anchoring Bias"]
     end
 
     subgraph V2["5. V2 Correction and Verification (Notebook 05)"]

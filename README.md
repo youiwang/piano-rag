@@ -12,17 +12,67 @@ The project is not primarily about building a chat interface. It addresses three
 
 ## System Architecture (Medallion + Evaluation Loop)
 
-![Piano RAG Architecture](docs/architecture.webp)
+```mermaid
+flowchart TD
+    %% Styling
+    classDef userQuery fill:#f0f4f8,stroke:#4a90e2,stroke-width:2px,color:#333
+    classDef dataPrep fill:#f9f0ff,stroke:#9b59b6,stroke-width:2px,color:#333
+    classDef retrieval fill:#e8f5e9,stroke:#2ecc71,stroke-width:2px,color:#333
+    classDef generation fill:#fff3e0,stroke:#f39c12,stroke-width:2px,color:#333
+    classDef evaluation fill:#ffebee,stroke:#e74c3c,stroke-width:2px,color:#333
+    classDef index fill:#e3f2fd,stroke:#3498db,stroke-width:2px,color:#333
 
-> This image is a presentation-oriented architecture summary. For the complete Databricks notebook flow and V1-to-V2 evaluation loop, see [flowchart.md](flowchart.md). Where the diagram differs from the notebooks or actual run results, the notebooks and MLflow records are authoritative.
+    %% 1. Data Preparation & Indexing (Offline)
+    subgraph DataPrep [Data Preparation & Indexing]
+        direction TB
+        A1["Raw Audio & Transcripts<br/><i>Bronze</i>"]:::dataPrep --> A2["Lesson Metadata<br/><i>Dimension</i>"]:::dataPrep
+        A2 --> A3["Semantic Chunking &<br/>Controlled Labeling<br/><i>Silver</i>"]:::dataPrep
+        A3 --> A4["Context-Prefix Assembly"]:::dataPrep
+        A4 --> A5[("Vector Search Index<br/><i>qwen3-embedding</i>")]:::index
+    end
 
-| Data tier | Databricks asset | Role and key specification |
-| --- | --- | --- |
-| **Bronze** | `raw_audio/*.m4a`<br>`audio_transcripts` (Delta) | Preserves source recordings and Whisper/STT baselines for data lineage and anomaly cross-checking |
-| **Dimension** | `lesson_metadata` (Delta) | Deduplicated and cleaned lesson-piece dimension table. Uses integer `lesson_no` as the join key and creates the composite `piece_label` from `book_source - piece_name` |
-| **Silver** | `silver_lesson_chunks` (Delta)<br>**185 rows / CDF + PK** | Trusted source for timestamp chunking, controlled labeling, context-prefix assembly, and DQ assertion validation. Change Data Feed supports incremental downstream synchronization |
-| **Gold** | `silver_chunks_idx_qwen3`<br>`silver_chunks_idx_gte` | Mosaic AI Vector Search Delta Sync indexes (`Triggered`) for RAG retrieval and multilingual model comparison |
-| **Golden Dataset** | `data/golden/golden_rag_v1.jsonl`<br>`data/golden/golden_rag_v2.jsonl` | Ground-truth test sets outside the pipeline (five question types, including unanswerable questions) for regression testing every revision |
+    %% 2. User Query
+    U["User Query"]:::userQuery --> R1
+
+    %% 3. Retrieval (Online)
+    subgraph Retrieval [Retrieval Phase]
+        direction TB
+        R1["Hybrid Search<br/><i>Dense + Keyword</i>"]:::retrieval
+        R1 -.-> A5
+        A5 -.-> R2["Top-K Chunks"]:::retrieval
+    end
+
+    %% 4. Generation (Online)
+    subgraph Generation [Generation Phase]
+        direction TB
+        R2 --> G1["Prompt Assembly"]:::generation
+        G1 --> G2["Frozen LLM<br/><i>Llama 4 Maverick</i>"]:::generation
+        G2 --> G3["Output Answer"]:::generation
+    end
+
+    %% 5. Evaluation Loop (Offline/Batch)
+    subgraph Evaluation [Evaluation & Audit Loop]
+        direction TB
+        G3 -.-> E1["Deterministic Checks<br/><i>Citation, Format</i>"]:::evaluation
+        G3 -.-> E2["LLM-as-a-Judge<br/><i>Blind Groundedness</i>"]:::evaluation
+        E1 --> E3["MLflow Metrics"]:::evaluation
+        E2 --> E3
+    end
+
+    %% Connections between subgraphs
+    DataPrep ~~~ Retrieval
+    Retrieval --> Generation
+```
+
+> This diagram is a high-level architecture summary. For the complete Databricks notebook flow and V1-to-V2 evaluation loop, see [flowchart.md](flowchart.md). Where the diagram differs from the notebooks or actual run results, the notebooks and MLflow records are authoritative.
+
+| Data tier          | Databricks asset                                                       | Role and key specification                                                                                                                                                         |
+| ------------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bronze**         | `raw_audio/*.m4a`<br>`audio_transcripts` (Delta)                       | Preserves source recordings and Whisper/STT baselines for data lineage and anomaly cross-checking                                                                                  |
+| **Dimension**      | `lesson_metadata` (Delta)                                              | Deduplicated and cleaned lesson-piece dimension table. Uses integer `lesson_no` as the join key and creates the composite `piece_label` from `book_source - piece_name`            |
+| **Silver**         | `silver_lesson_chunks` (Delta)<br>**185 rows / CDF + PK**              | Trusted source for timestamp chunking, controlled labeling, context-prefix assembly, and DQ assertion validation. Change Data Feed supports incremental downstream synchronization |
+| **Gold**           | `silver_chunks_idx_qwen3`<br>`silver_chunks_idx_gte`                   | Mosaic AI Vector Search Delta Sync indexes (`Triggered`) for RAG retrieval and multilingual model comparison                                                                       |
+| **Golden Dataset** | `data/golden/golden_rag_v1.jsonl`<br>`data/golden/golden_rag_v2.jsonl` | Ground-truth test sets outside the pipeline (five question types, including unanswerable questions) for regression testing every revision                                          |
 
 ---
 
@@ -45,12 +95,12 @@ Before writing to `silver_lesson_chunks`, the pipeline enforces these validation
 1. **STT baseline:** GCP Speech-to-Text missed roughly 60% of the dialogue in Lesson 78 and repeatedly mistranscribed domain terms, so it was rejected. Whisper required 15-minute chunks at 32 kbps and could not receive instructions through `prompt` because repetition hallucinations followed. The selected approach uses Yating transcripts with a piano-domain dictionary and Gemini batch correction.
 2. **Gemini correction-model decision:** a blind comparison by cross-family judge `gpt-oss-120b` checked whether `gemini-4-argon` retained more detail or merely produced more text than `gemini-3.8-flash` (5,084 versus 2,988 characters) across all 10 lessons:
 
-| Metric (10-lesson average) | `gemini-3.8-flash` (Vertex) | **`gemini-4-argon` (Vertex, selected)** |
-| --- | ---: | ---: |
-| Per-lesson latency | 32.8s _(n=7 Vertex)_ | **85.2s _(n=10 Vertex)_** |
-| Characters / timestamps | 2,988 / 12.4 | **5,084 / 17.9** |
-| Cross-family judge score (1–5) | 4.35 | **4.75** |
-| 10-lesson head-to-head win rate | 30% (3 wins) | **70% (7 wins)** |
+| Metric (10-lesson average)      | `gemini-3.8-flash` (Vertex) | **`gemini-4-argon` (Vertex, selected)** |
+| ------------------------------- | --------------------------: | --------------------------------------: |
+| Per-lesson latency              |        32.8s _(n=7 Vertex)_ |               **85.2s _(n=10 Vertex)_** |
+| Characters / timestamps         |                2,988 / 12.4 |                        **5,084 / 17.9** |
+| Cross-family judge score (1–5)  |                        4.35 |                                **4.75** |
+| 10-lesson head-to-head win rate |                30% (3 wins) |                        **70% (7 wins)** |
 
 > See [`eval/reports/flash_vs_argon_judge_report.md`](eval/reports/flash_vs_argon_judge_report.md) for per-lesson scores and rationale.
 
@@ -61,16 +111,16 @@ Before writing to `silver_lesson_chunks`, the pipeline enforces these validation
 To measure the gap for an English-oriented managed model on Traditional Chinese music terminology and validate hybrid search, two Delta Sync indexes were built over the same 185 Silver chunks. The 2×2 experiment used deterministic code metrics plus a cross-family `gpt-oss-120b` judge:
 
 | Metric (`piano_rag_eval_v1`) | B1 `gte + ANN` | B2 `gte + HYBRID` | B3 `qwen3 + ANN` | B4 `qwen3 + HYBRID` |
-| --- | ---: | ---: | ---: | ---: |
-| **Recall@5 (Chunk)** | 0.27 | 0.53 | 0.61 | **0.66** |
-| **Recall@5 (Lesson)** | 0.49 | **0.79** | 0.71 | 0.76 |
-| **Correctness** | 0.54 | 0.61 | **0.69** | 0.63 |
-| **Groundedness** | 0.85 | 0.69 | **0.89** | 0.82 |
-| **Citation Accuracy** | 0.88 | **1.00** | 0.94 | 0.94 |
-| **Relevance** | 0.94 | **0.96** | **0.96** | 0.95 |
-| **Format Compliance** | 1.00 | 1.00 | 1.00 | 1.00 |
-| **Abstention Accuracy** | 1.00 | 1.00 | 1.00 | **0.00 ⚠️** |
-| **p50 / p95 Latency (s)** | 3.62 / 6.55 | 3.92 / 6.25 | **3.24 / 5.05** | 3.69 / 7.60 |
+| ---------------------------- | -------------: | ----------------: | ---------------: | ------------------: |
+| **Recall@5 (Chunk)**         |           0.27 |              0.53 |             0.61 |            **0.66** |
+| **Recall@5 (Lesson)**        |           0.49 |          **0.79** |             0.71 |                0.76 |
+| **Correctness**              |           0.54 |              0.61 |         **0.69** |                0.63 |
+| **Groundedness**             |           0.85 |              0.69 |         **0.89** |                0.82 |
+| **Citation Accuracy**        |           0.88 |          **1.00** |             0.94 |                0.94 |
+| **Relevance**                |           0.94 |          **0.96** |         **0.96** |                0.95 |
+| **Format Compliance**        |           1.00 |              1.00 |             1.00 |                1.00 |
+| **Abstention Accuracy**      |           1.00 |              1.00 |             1.00 |         **0.00 ⚠️** |
+| **p50 / p95 Latency (s)**    |    3.62 / 6.55 |       3.92 / 6.25 |  **3.24 / 5.05** |         3.69 / 7.60 |
 
 **V1 finding:** with ANN retrieval only, the English-oriented `gte-large-en` model achieved only **0.27** chunk recall. Switching to multilingual `qwen3-embedding-0-6b` increased recall to **0.61** (+34 percentage points), identifying multilingual embeddings as the key bottleneck for Traditional Chinese RAG.
 
@@ -97,16 +147,16 @@ V1 exposed a counterintuitive result: `B4_qwen3_HYBRID` achieved the highest chu
 
 After correcting the test set and evaluator, `piano_rag_eval_v2` was rerun. The experiment also compared `Llama 4 Maverick` with the `GPT OSS 120B` reasoning model:
 
-| Metric (`piano_rag_eval_v2`) | `V2_B3` (`qwen3 + ANN`)<br>Gen: `Llama 4 Maverick` | **`V2_B4` (`qwen3 + HYBRID`, overall winner)**<br>Gen: `Llama 4 Maverick` | `V2_B4` (`qwen3 + HYBRID`)<br>Gen: `GPT OSS 120B`* |
-| --- | ---: | ---: | ---: |
-| **Recall@5 (Chunk / Lesson)** | 0.61 / 0.71 | **0.66 / 0.76** | **0.66 / 0.76** |
-| **Abstention Accuracy** | **1.00** | **1.00** _(V1: 0.00)_ | **1.00** |
-| **Citation Accuracy** | 0.94 | **1.00** _(V1: 0.94)_ | 0.88 |
-| **Groundedness (blind)** | 0.81 | **0.86** | 0.79 |
-| **Correctness** | **0.71** | 0.68 | 0.70 |
-| **Relevance** | **0.88** | 0.82 | 0.81 |
-| **Format Compliance** | 1.00 | 1.00 | 1.00 |
-| **p50 / p95 Latency (s)** | 3.96 / 6.90 | **3.60 / 6.83** | 5.66 / **18.68** |
+| Metric (`piano_rag_eval_v2`)  | `V2_B3` (`qwen3 + ANN`)<br>Gen: `Llama 4 Maverick` | **`V2_B4` (`qwen3 + HYBRID`, overall winner)**<br>Gen: `Llama 4 Maverick` | `V2_B4` (`qwen3 + HYBRID`)<br>Gen: `GPT OSS 120B`\* |
+| ----------------------------- | -------------------------------------------------: | ------------------------------------------------------------------------: | --------------------------------------------------: |
+| **Recall@5 (Chunk / Lesson)** |                                        0.61 / 0.71 |                                                           **0.66 / 0.76** |                                     **0.66 / 0.76** |
+| **Abstention Accuracy**       |                                           **1.00** |                                                     **1.00** _(V1: 0.00)_ |                                            **1.00** |
+| **Citation Accuracy**         |                                               0.94 |                                                     **1.00** _(V1: 0.94)_ |                                                0.88 |
+| **Groundedness (blind)**      |                                               0.81 |                                                                  **0.86** |                                                0.79 |
+| **Correctness**               |                                           **0.71** |                                                                      0.68 |                                                0.70 |
+| **Relevance**                 |                                           **0.88** |                                                                      0.82 |                                                0.81 |
+| **Format Compliance**         |                                               1.00 |                                                                      1.00 |                                                1.00 |
+| **p50 / p95 Latency (s)**     |                                        3.96 / 6.90 |                                                           **3.60 / 6.83** |                                    5.66 / **18.68** |
 
 _\* Note: the original CSV run name was `V2_B4_fast_gpt20b`; endpoint auto-routing fell back to `databricks-gpt-oss-120b`, which is recorded in the `gen_model` field._
 
@@ -137,7 +187,6 @@ piano-rag/
 ├── CLAUDE.md                                # Engineering specification and verification workflow
 ├── flowchart.md                             # Databricks implementation-flow snapshot
 ├── docs/
-│   ├── architecture.webp                    # Presentation architecture and evaluation-loop diagram
 │   └── databricks_artifacts/                # Sanitized Databricks / MLflow screenshots
 ├── notebooks/
 │   ├── 01_stt_whisper.py                    # Phase 1: Whisper 15-minute chunk transcription
