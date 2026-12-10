@@ -93,12 +93,12 @@ Before writing to `silver_lesson_chunks`, the pipeline enforces these validation
 ### Phase 1: STT Selection and Gemini Batch-Correction Comparison (Flash vs. Argon)
 
 1. **STT baseline:** GCP Speech-to-Text missed roughly 60% of the dialogue in Lesson 78 and repeatedly mistranscribed domain terms, so it was rejected. Whisper required 15-minute chunks at 32 kbps and could not receive instructions through `prompt` because repetition hallucinations followed. The selected approach uses Yating transcripts with a piano-domain dictionary and Gemini batch correction.
-2. **Gemini correction-model decision:** a blind comparison by cross-family judge `gpt-oss-120b` checked whether `gemini-4-argon` retained more detail or merely produced more text than `gemini-3.8-flash` (5,084 versus 2,988 characters) across all 10 lessons:
+2. **Gemini correction-model decision:** a blind comparison by cross-family judge `gpt-oss-120b` checked whether `gemini-4-argon` retained more detail or merely produced more text than `gemini-3.8-flash` (5,084 versus 2,898 characters) across all 10 lessons:
 
 | Metric (10-lesson average)      | `gemini-3.8-flash` (Vertex) | **`gemini-4-argon` (Vertex, selected)** |
 | ------------------------------- | --------------------------: | --------------------------------------: |
 | Per-lesson latency              |        32.8s _(n=7 Vertex)_ |               **85.2s _(n=10 Vertex)_** |
-| Characters / timestamps         |                2,988 / 12.4 |                        **5,084 / 17.9** |
+| Characters / timestamps         |                2,898 / 12.4 |                        **5,084 / 17.9** |
 | Cross-family judge score (1–5)  |                        4.35 |                                **4.75** |
 | 10-lesson head-to-head win rate |                30% (3 wins) |                        **70% (7 wins)** |
 
@@ -196,7 +196,7 @@ piano-rag/
 │   └── 05_vector_search_and_rag_eval.py     # Phase 2: Vector Search, 2×2, and V2 blind evaluation
 ├── data/
 │   ├── golden/
-│   │   ├── golden_rag_v1.jsonl              # Initial 18-question test set
+│   │   ├── golden_rag_v1.jsonl              # Initial 16-question test set
 │   │   └── golden_rag_v2.jsonl              # Revised test set verified across all 185 chunks
 │   └── samples/
 │       └── silver_chunks_sample.jsonl       # Sanitized first five Silver-table rows
